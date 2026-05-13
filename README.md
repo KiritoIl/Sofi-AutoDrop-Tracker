@@ -21,35 +21,24 @@ Advanced Discord selfbot utility for tracking Sofi card drops, smart claiming, O
 
 ## Installation
 
-### 1. Clone Repository
-
 ```bash
-git clone https://github.com/YOUR_USERNAME/Sofi-AutoDrop-Tracker.git
+git clone https://github.com/KiritoIl/Sofi-AutoDrop-Tracker.git
 cd Sofi-AutoDrop-Tracker
-
-
-python3 -m venv venv
-
-
+pip install -r requirements.txt
+python -m venv venv
 source venv/bin/activate
-
-
-
 pip install -U pip
 pip uninstall discord.py -y
 pip install discord.py-self aiohttp pillow colorama requests
 
 
 
+ONE CLICK INSTALL (Copy & Paste Everything Below)
+
+
+## 
+git clone https://github.com/KiritoIl/Sofi-AutoDrop-Tracker.git && cd Sofi-AutoDrop-Tracker && pip install -r requirements.txt && python -m venv venv && source venv/bin/activate && pip install -U pip && pip uninstall discord.py -y && pip install discord.py-self aiohttp pillow colorama requests && echo "Setup complete! 
 
 
 
-
-EDIT CONFIG ACCORDING TO THE NEEDS 
-
-
-RUN BY USING 
-
-
-
-""python main.py""
+Edit config.py then run: python main.py"

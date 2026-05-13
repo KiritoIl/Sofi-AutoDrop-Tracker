@@ -321,89 +321,63 @@ async def parse_cards_from_message(message: discord.Message, ocr_enabled: bool =
 
 
 # =============================================================
-#  PICK LOGIC
+#  PICK LOGIC  (NEW – based on working smart-cooldown version)
 # =============================================================
+
+def _score(gen: int, wl: int) -> float:
+    """
+    Score a card based on generation and wishlist.
+    Lower gen, higher wl => higher score.
+    """
+    g = gen or 9999
+    s = 0.0
+    if g <= 50:      s += 1000
+    if wl >= 600:    s += 500
+    if g <= 100:     s += 200
+    if wl >= 400:    s += 100
+    s += wl * 1.0
+    s += max(0.0, 500.0 - g * 0.5)
+    return round(s, 2)
+
 
 def pick_best_card(cards: list[dict]) -> dict | None:
     """
-    Rules:
-    1. Gen > 100 AND WL < 100 = TRASH (ignore)
-    2. Gen <= 100 = always eligible
-    3. Gen > 100 AND WL >= 100 = eligible (good WL saves it)
-    4. If NO eligible cards, return None (skip grab)
-    5. Score eligible cards: (max_gen - gen) + (wl * 10)
-    6. Pick highest score
+    Always picks the best card (no trash filter).
+    Uses _score(gen, wl) to decide.
     """
     if not cards:
         return None
 
-    # Step 1: Filter trash
-    eligible = []
-    trash = []
+    # Score every card
     for card in cards:
-        gen = card.get("generation") or 9999
-        wl = card.get("wishlist", 0)
+        card["_score"] = _score(
+            card.get("generation") or 9999,
+            card.get("wishlist", 0)
+        )
 
-        if gen > 100 and wl < 100:
-            trash.append(card)
-        else:
-            eligible.append(card)
+    # Sort by score descending, then lower gen breaks ties
+    ranked = sorted(cards, key=lambda c: (-c["_score"], c.get("generation") or 9999))
+    best = ranked[0]
 
-    # Step 2: If all trash, SKIP GRAB
-    if not eligible:
-        logger.info("  ALL CARDS TRASH (gen>100 + WL<100). Skipping grab.")
-        return None
+    gen = best.get("generation")
+    wl  = best.get("wishlist", 0)
 
-    # Step 3: GOD TIER (gen <= 10)
-    god_tier = [c for c in eligible if (c.get("generation") or 9999) <= 10]
-    if god_tier:
-        best = min(god_tier, key=lambda c: c.get("generation", 9999))
-        best["_reason"] = f"INSTA-LOCK GOD GEN G{best.get('generation')}"
-        logger.info(f"  -> PICK Slot {best['slot']} | {best['name']:<22} | GOD GEN G{best.get('generation')} | WL {best.get('wishlist', 0):,}")
-        return best
-
-    # Step 4: Score eligible cards
-    max_gen = max((c.get("generation") or 0) for c in eligible)
-    if max_gen == 0:
-        max_gen = 1
-
-    for card in eligible:
-        gen = card.get("generation") or 9999
-        wl = card.get("wishlist", 0)
-        card["_score"] = (max_gen - gen) + (wl * 10)
-
-    best = max(eligible, key=lambda c: (c["_score"], -c.get("generation", 9999)))
-
-    gen = best.get("generation") or 9999
-    wl = best.get("wishlist", 0)
-
+    # Build reason for logs
     reasons = []
-    if gen <= 50:
-        reasons.append(f"LOW GEN G{gen}")
-    elif gen <= 100:
-        reasons.append(f"DECENT GEN G{gen}")
-    elif gen > 100 and wl >= 100:
-        reasons.append(f"HIGH WL SAVES G{gen}")
-
-    if wl >= 1000:
-        reasons.append(f"HIGH WL {wl:,}")
-    elif wl >= 100:
-        reasons.append(f"GOOD WL {wl:,}")
-    elif wl > 0:
-        reasons.append(f"WL {wl:,}")
-
-    best["_reason"] = " | ".join(reasons) if reasons else f"Score {best['_score']:.0f}"
+    if gen and gen <= 50:        reasons.append(f"GOD GEN G{gen}")
+    if wl >= 600:               reasons.append(f"HIGH WL {wl:,}")
+    if gen and 50 < gen <= 100:  reasons.append(f"LOW GEN G{gen}")
+    if 400 <= wl < 600:         reasons.append(f"DECENT WL {wl:,}")
+    if not reasons:             reasons.append(f"BEST (G{gen or '?'} WL {wl:,})")
+    best["_reason"] = " + ".join(reasons)
 
     logger.info("-- Scoring ------------------------------------------")
-    for c in sorted(eligible, key=lambda x: -x["_score"]):
+    for c in ranked:
         marker = "-> PICK" if c is best else "       "
-        g = f"G{c.get('generation', '?')}"
-        logger.info(f"  {marker} Slot {c['slot']} | {c['name']:<22} | {g:<7} | WL {c.get('wishlist', 0):>5,} | Score {c['_score']:>7.0f}")
-
-    if trash:
-        for c in trash:
-            g = f"G{c.get('generation', '?')}"
-            logger.info(f"  [TRASH] Slot {c['slot']} | {c['name']:<22} | {g:<7} | WL {c.get('wishlist', 0):>5,}")
+        logger.info(
+            f"  {marker} Slot {c['slot']} | {c['name']:<22} | "
+            f"G{c.get('generation','?'):<7} | WL {c.get('wishlist',0):>6,} | score {c['_score']:.1f}"
+        )
 
     return best
 
